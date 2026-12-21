@@ -13,7 +13,7 @@ Damecon 原專案以 Samuel Maddock 的 [electron-browser-shell](https://github.
 
 | 應用程式版本 | README 更新日期 |
 | ------------ | --------------- |
-| `v1.5.1`     | `2026-11-12`    |
+| `v1.5.2`     | `2026-12-21`    |
 
 - **下載版本：** 安裝程式與可攜式壓縮檔可從
   [GitHub Releases](https://github.com/kevinsuu/kancolle-assistant/releases)下載。
@@ -21,6 +21,10 @@ Damecon 原專案以 Samuel Maddock 的 [electron-browser-shell](https://github.
   會保存每個 tag 之間自動產生的更新內容。
 - **目前累積能力：** [功能狀態](#功能狀態)分別列出目前支援、未來可能加入與不在規劃內的項目。
 - **功能技術細節：** 下方專案功能重點會連結至對應文件。
+
+### v1.5.2 更新重點（相較 v1.5.1）
+
+- 修正調整遊戲大小時 KC3 側欄同時變寬，導致遊戲右側被側欄蓋住；現在會依剩下的空間重新縮放遊戲畫面。
 
 ### v1.5.1 更新重點（相較 v1.5.0）
 
@@ -37,10 +41,6 @@ Damecon 原專案以 Samuel Maddock 的 [electron-browser-shell](https://github.
 ### v1.3.3 更新重點（相較 v1.3.2）
 
 - 修正 Windows CI 的 GPU 程序崩潰，避免擴充功能測試因此中斷。
-
-### v1.3.2 更新重點（相較 v1.3.1）
-
-- 資源中心現在會將入渠修船消耗的燃料與鋼材計入收支。
 
 ### 本專案功能重點
 

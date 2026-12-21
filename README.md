@@ -15,7 +15,7 @@ built on Samuel Maddock's
 
 | App version | README updated |
 | ----------- | -------------- |
-| `v1.5.1`    | `2026-11-12`   |
+| `v1.5.2`    | `2026-12-21`   |
 
 - **Downloads:** Installers and portable archives are available from
   [GitHub Releases](https://github.com/kevinsuu/kancolle-assistant/releases).
@@ -25,6 +25,10 @@ built on Samuel Maddock's
 - **Cumulative capabilities:** [Feature status](#feature-status) shows what the current source
   supports, what may be added later, and what is out of scope.
 - **Technical details:** The project-specific highlights below link to the relevant documents.
+
+### v1.5.2 highlights (since v1.5.1)
+
+- Fixes the game being cut off on the right when the KC3 sidebar widens while the game is being resized; the game is now refitted to the space that is left.
 
 ### v1.5.1 highlights (since v1.5.0)
 
@@ -41,10 +45,6 @@ built on Samuel Maddock's
 ### v1.3.3 highlights (since v1.3.2)
 
 - Prevents Windows CI GPU process crashes from blocking extension tests.
-
-### v1.3.2 highlights (since v1.3.1)
-
-- Includes dock-repair fuel and steel costs in Resource Center ledger totals.
 
 ### Project-specific highlights
 
