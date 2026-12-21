@@ -52,6 +52,7 @@ import {
   fitGameTabToCurrentViewport,
   fitWindowForGameAndSidebar,
 } from './display/game-auto-fit'
+import { createCoalescedRefresh } from './display/coalesced-refresh'
 import {
   DEVTOOLS_LOCALE_INFOBAR_DEFAULTS_VERSION,
   KC3_QUEST_CAPACITY_LOG_PREFIX,
@@ -1739,7 +1740,6 @@ class Browser extends EventEmitter {
     const url = webContents.getURL()
     const webContentsId = webContents.id
     let kc3QuestCapacityRefreshTimer = null
-    let kc3WidthRefreshRunning = false
     let kc3WidthRetryCount = 0
     let kc3WidthPending = false
 
@@ -1750,7 +1750,7 @@ class Browser extends EventEmitter {
 
     webContents.setBackgroundThrottling(configStore.get('window.behavior.occlusion'))
 
-    const refreshKc3QuestPanelCapacity = async (requestTrigger) => {
+    const runKc3PanelRefresh = async (requestTrigger) => {
       const inspectedUrl = webContents.getURL()
       if (!isKc3GamePageUrl(inspectedUrl) || !browser.currentKc3ExtensionId) return
 
@@ -1763,55 +1763,62 @@ class Browser extends EventEmitter {
         ...result,
       })
 
-      if (!configStore.get('window.view.autoFitGameOnStartup') || kc3WidthRefreshRunning) return
-      kc3WidthRefreshRunning = true
-      try {
-        const widthResult = await fitKc3DevToolsWidth({
-          devToolsWebContents: devtools,
-          extensionId: browser.currentKc3ExtensionId,
-        })
-        kccp.logger.log(logSource, 'display.game-kc3-layout', {
-          requestTrigger,
-          retryCount: kc3WidthRetryCount,
-          ...widthResult.layout,
-        })
-        if (widthResult.layout.applied) {
-          const tab = browser.windows
-            .flatMap((window) => window.tabs.tabList)
-            .find((candidate) => candidate.webContents === webContents)
-          if (tab?.visible && tab.gameResponsiveFitEnabled) {
-            if (kc3WidthPending) {
-              const windowFit = fitWindowForGameAndSidebar({
-                tab,
-                displayMetrics: browser.startupDisplayMetrics,
-                sidebarWidth: widthResult.layout.sidebarWidth,
-              })
-              kccp.logger.log(logSource, 'display.game-window-layout', windowFit)
-              kc3WidthPending = false
-            }
-            await fitGameTabToCurrentViewport({
+      if (!configStore.get('window.view.autoFitGameOnStartup')) return
+      const widthResult = await fitKc3DevToolsWidth({
+        devToolsWebContents: devtools,
+        extensionId: browser.currentKc3ExtensionId,
+      })
+      kccp.logger.log(logSource, 'display.game-kc3-layout', {
+        requestTrigger,
+        retryCount: kc3WidthRetryCount,
+        ...widthResult.layout,
+      })
+      if (widthResult.layout.applied) {
+        const tab = browser.windows
+          .flatMap((window) => window.tabs.tabList)
+          .find((candidate) => candidate.webContents === webContents)
+        if (tab?.visible && tab.gameResponsiveFitEnabled) {
+          if (kc3WidthPending) {
+            const windowFit = fitWindowForGameAndSidebar({
               tab,
-              logger: (eventName, data) => kccp.logger.log(logSource, eventName, data),
+              displayMetrics: browser.startupDisplayMetrics,
+              sidebarWidth: widthResult.layout.sidebarWidth,
             })
+            kccp.logger.log(logSource, 'display.game-window-layout', windowFit)
+            kc3WidthPending = false
           }
-          if (!kc3WidthPending) {
-            kc3WidthRetryCount = 0
-          } else if (tab?.visible && kc3WidthRetryCount < 30) {
-            kc3WidthRetryCount += 1
-            scheduleKc3QuestPanelCapacity('waiting-game-fit', 1000)
-          }
-        } else if (
-          widthResult.layout.reason === 'visible-theme-unavailable' &&
-          requestTrigger !== 'devtools-resized' &&
-          kc3WidthRetryCount < 30
-        ) {
-          kc3WidthRetryCount += 1
-          scheduleKc3QuestPanelCapacity('waiting-visible-theme', 1000)
+          await fitGameTabToCurrentViewport({
+            tab,
+            logger: (eventName, data) => kccp.logger.log(logSource, eventName, data),
+          })
         }
-      } finally {
-        kc3WidthRefreshRunning = false
+        if (!kc3WidthPending) {
+          kc3WidthRetryCount = 0
+        } else if (tab?.visible && kc3WidthRetryCount < 30) {
+          kc3WidthRetryCount += 1
+          scheduleKc3QuestPanelCapacity('waiting-game-fit', 1000)
+        }
+      } else if (
+        widthResult.layout.reason === 'visible-theme-unavailable' &&
+        requestTrigger !== 'devtools-resized' &&
+        kc3WidthRetryCount < 30
+      ) {
+        kc3WidthRetryCount += 1
+        scheduleKc3QuestPanelCapacity('waiting-visible-theme', 1000)
       }
     }
+
+    // A sidebar resize made during a refresh fires devtools-resized while that refresh still runs;
+    // rerun it afterwards so the game is refitted to the settled viewport instead of a stale one.
+    const refreshKc3QuestPanelCapacity = createCoalescedRefresh({
+      run: runKc3PanelRefresh,
+      reschedule: (requestTrigger) => scheduleKc3QuestPanelCapacity(requestTrigger),
+      onDeferred: (requestTrigger) =>
+        kccp.logger.log(logSource, 'display.game-kc3-refresh-deferred', {
+          requestTrigger,
+          webContentsId,
+        }),
+    })
 
     const scheduleKc3QuestPanelCapacity = (requestTrigger, delayMs = 200) => {
       if (webContents.isDestroyed()) return

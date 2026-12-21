@@ -11,6 +11,7 @@ import {
   showKc3DevToolsPanel,
   fitKc3DevToolsWidth,
 } from '../browser/devtools/kc3-devtools.js'
+import { createCoalescedRefresh } from '../browser/display/coalesced-refresh.js'
 
 const displayMetrics = (width, height) => ({
   displayId: 1,
@@ -359,4 +360,48 @@ test('KC3 width reports frame measurement failures without changing the divider'
   assert.equal(result.layout.applied, false)
   assert.equal(result.layout.reason, 'visible-theme-unavailable')
   assert.equal(result.layout.measurementFailureCount, 1)
+})
+
+test('coalesced refresh reruns a request that arrives while a refresh is running', async () => {
+  const runs = []
+  const rescheduled = []
+  const deferred = []
+  let releaseFirstRun
+  const refresh = createCoalescedRefresh({
+    run: async (trigger) => {
+      runs.push(trigger)
+      if (runs.length === 1) await new Promise((resolve) => (releaseFirstRun = resolve))
+    },
+    reschedule: (trigger) => rescheduled.push(trigger),
+    onDeferred: (trigger) => deferred.push(trigger),
+  })
+
+  const firstRun = refresh('panel-selected')
+  assert.deepEqual(await refresh('devtools-resized'), { ran: false, deferred: true })
+  assert.deepEqual(await refresh('window-resized'), { ran: false, deferred: true })
+  assert.deepEqual(rescheduled, [])
+
+  releaseFirstRun()
+  assert.deepEqual(await firstRun, { ran: true, deferred: false })
+  assert.deepEqual(runs, ['panel-selected'])
+  assert.deepEqual(deferred, ['devtools-resized', 'window-resized'])
+  assert.deepEqual(rescheduled, ['window-resized'])
+
+  assert.deepEqual(await refresh('devtools-resized'), { ran: true, deferred: false })
+  assert.deepEqual(rescheduled, ['window-resized'])
+})
+
+test('coalesced refresh reschedules a deferred request even when the running refresh fails', async () => {
+  const rescheduled = []
+  let rejectRun
+  const refresh = createCoalescedRefresh({
+    run: () => new Promise((_resolve, reject) => (rejectRun = reject)),
+    reschedule: (trigger) => rescheduled.push(trigger),
+  })
+
+  const failedRun = refresh('panel-selected')
+  await refresh('devtools-resized')
+  rejectRun(new Error('devtools closed'))
+  await assert.rejects(failedRun, /devtools closed/)
+  assert.deepEqual(rescheduled, ['devtools-resized'])
 })
