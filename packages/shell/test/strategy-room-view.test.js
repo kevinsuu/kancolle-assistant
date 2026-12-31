@@ -3163,42 +3163,166 @@ test('fleet strategy facts keep advisory air power visible in every language', (
   }
 })
 
-test('sortie ranks use recorded results and report missing results without guessing', () => {
+const createSortieEdge = (label) => {
+  const edge = {
+    dataset: {},
+    textContent: label,
+    badge: null,
+    querySelector: (selector) => (selector === '.kca-battle-rank' ? edge.badge : null),
+    append: (value) => {
+      edge.badge = value
+      edge.textContent = `${label}${value.textContent}`
+    },
+  }
+  return edge
+}
+
+const createSortieRow = ({ id, edges = [], nodes = [] }) => ({
+  querySelector: (selector) =>
+    selector === '.sortie_id' ? { textContent: id === undefined ? '' : String(id) } : null,
+  querySelectorAll: (selector) => {
+    if (selector === '.sortie_nodes .sortie_nodeinfo') return nodes
+    if (selector === '.sortie_edge' || selector === '.sortie_edges .sortie_edge') return edges
+    return []
+  },
+})
+
+const createSortieRoot = (rows) => ({
+  querySelectorAll: (selector) => (selector === '.tab_maps .sortie_list .sortie_box' ? rows : []),
+  ownerDocument: {
+    createElement: () => ({
+      className: '',
+      textContent: '',
+    }),
+  },
+})
+
+const createExpandedNode = (label, src) => ({
+  querySelector: (selector) =>
+    selector === '.node_id' ? { textContent: label } : { getAttribute: () => src },
+})
+
+test('collapsed sortie rows display recorded battle ranks from KC3 data', async () => {
   assert.equal(recordedBattleRank('../../assets/img/client/ratings/S.png'), 'S')
   assert.equal(recordedBattleRank('../../assets/img/client/ratings/A.png'), 'A')
   assert.equal(recordedBattleRank('../../assets/img/client/ratings/undefined.png'), null)
-  const badge = { className: '', textContent: '' }
-  const edge = {
-    dataset: {},
-    textContent: 'K',
-    querySelector: () => null,
-    append: (value) => {
-      assert.equal(value.textContent, 'S')
-    },
+
+  const edges = ['A', 'B', 'C', 'D', 'E'].map(createSortieEdge)
+  const row = createSortieRow({ id: 4119, edges })
+  const root = createSortieRoot([row])
+  const loaderCalls = []
+  const records = new Map([
+    [
+      4119,
+      {
+        nodes: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
+        battles: [
+          { node: 1, rating: 'SS', data: { api_dock_id: 1 } },
+          { node: 2, rating: 'A', data: { api_dock_id: 1 } },
+          { node: 3, rating: undefined, data: { api_dock_id: 1 } },
+          { node: 5, rating: 'S', data: { api_dock_id: 1 } },
+        ],
+      },
+    ],
+  ])
+  const loadRecords = async (ids) => {
+    loaderCalls.push(ids)
+    return records
   }
-  const node = (src) => ({
-    querySelector: (selector) =>
-      selector === '.node_id' ? { textContent: 'K' } : { getAttribute: () => src },
-  })
-  const row = {
-    querySelectorAll: (selector) =>
-      selector === '.sortie_edge'
-        ? [edge]
-        : [node('/ratings/S.png'), node('/ratings/undefined.png')],
-  }
-  const root = { querySelectorAll: () => [row], ownerDocument: { createElement: () => badge } }
   const events = []
   assert.deepEqual(
-    refreshSortieBattleRanks(root, (...args) => events.push(args)),
-    { added: 1, missing: 1 },
+    await refreshSortieBattleRanks(root, (...args) => events.push(args), loadRecords),
+    { added: 3, missing: 1 },
   )
-  assert.equal(events[0][1].addedCount, 1)
-  assert.equal(events[0][1].missingResultCount, 1)
-  assert.equal(events[0][1].reasonCode, 'MISSING_RECORDED_RANK')
-  assert.deepEqual(
-    refreshSortieBattleRanks(root, (...args) => events.push(args)),
-    { added: 0, missing: 1 },
-  )
+  assert.deepEqual(loaderCalls, [[4119]])
+  assert.equal(edges[0].dataset.kcaBattleRank, 'SS')
+  assert.equal(edges[0].dataset.kcaNodeLabel, 'A')
+  assert.equal(edges[0].badge.className, 'kca-battle-rank')
+  assert.equal(edges[0].badge.textContent, 'SS')
+  assert.equal(edges[1].badge.textContent, 'A')
+  assert.equal(edges[2].badge, null)
+  assert.equal(edges[4].dataset.kcaBattleRank, 'S')
+  assert.deepEqual(events[0][1], {
+    outcome: 'recorded-results-displayed',
+    reasonCode: 'MISSING_RECORDED_RANK',
+    rowCount: 1,
+    addedCount: 3,
+    missingResultCount: 1,
+  })
+
+  const second = await refreshSortieBattleRanks(root, (...args) => events.push(args), loadRecords)
+  assert.deepEqual(second, { added: 0, missing: 1 })
+  assert.equal(loaderCalls.length, 1)
+  assert.equal(events[1][0], '[sortie-battle-ranks] refreshed')
   assert.equal(events[1][1].outcome, 'result-unavailable')
+})
+
+test('battle-only sortie rows map ranks by battle order', async () => {
+  const previousLocalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'srMaps' ? JSON.stringify({ regular: {}, onlyBattle: true }) : null),
+  }
+  try {
+    const edges = ['A', 'C', 'D'].map(createSortieEdge)
+    const row = createSortieRow({ id: 4121, edges })
+    const root = createSortieRoot([row])
+    const records = new Map([
+      [
+        4121,
+        {
+          nodes: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
+          battles: [
+            { node: 2, rating: 'S', data: { api_dock_id: 1 } },
+            { node: 4, rating: 'SS', data: { api_dock_id: 1 } },
+          ],
+        },
+      ],
+    ])
+    const result = await refreshSortieBattleRanks(
+      root,
+      () => {},
+      async () => records,
+    )
+    assert.deepEqual(result, { added: 2, missing: 0 })
+    assert.equal(edges[0].badge.textContent, 'S')
+    assert.equal(edges[1].badge.textContent, 'SS')
+    assert.equal(edges[2].badge, null)
+  } finally {
+    if (previousLocalStorage === undefined) {
+      delete globalThis.localStorage
+    } else {
+      globalThis.localStorage = previousLocalStorage
+    }
+  }
+})
+
+test('sortie ranks fall back to expanded results and report lookup failures', async () => {
+  const edge = createSortieEdge('K')
+  const row = createSortieRow({
+    id: 4120,
+    edges: [edge],
+    nodes: [
+      createExpandedNode('K', '/ratings/S.png'),
+      createExpandedNode('L', '/ratings/undefined.png'),
+    ],
+  })
+  const root = createSortieRoot([row])
+  const events = []
+  const result = await refreshSortieBattleRanks(
+    root,
+    (...args) => events.push(args),
+    async () => {
+      throw new Error('database busy')
+    },
+  )
+  assert.deepEqual(result, { added: 1, missing: 1 })
+  assert.equal(events[0][0], '[sortie-battle-ranks] rank lookup failed')
+  assert.equal(events[0][1].outcome, 'fallback-to-expanded-details')
+  assert.equal(events[0][1].reasonCode, 'RANK_LOOKUP_FAILED')
+  assert.equal(events[0][1].error, 'database busy')
+  assert.equal(events[1][0], '[sortie-battle-ranks] refreshed')
+  assert.equal(events[1][1].addedCount, 1)
+  assert.equal(events[1][1].missingResultCount, 1)
+  assert.equal(events[1][1].reasonCode, 'MISSING_RECORDED_RANK')
   assert.equal(edge.dataset.kcaNodeLabel, 'K')
 })

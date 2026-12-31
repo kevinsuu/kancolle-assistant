@@ -15,7 +15,7 @@ built on Samuel Maddock's
 
 | App version | README updated |
 | ----------- | -------------- |
-| `v1.5.2`    | `2026-12-21`   |
+| `v1.5.3`    | `2026-12-31`   |
 
 - **Downloads:** Installers and portable archives are available from
   [GitHub Releases](https://github.com/kevinsuu/kancolle-assistant/releases).
@@ -25,6 +25,10 @@ built on Samuel Maddock's
 - **Cumulative capabilities:** [Feature status](#feature-status) shows what the current source
   supports, what may be added later, and what is out of scope.
 - **Technical details:** The project-specific highlights below link to the relevant documents.
+
+### v1.5.3 highlights (since v1.5.2)
+
+- Normal-map sortie logs now show the recorded S/SS battle results on battle nodes from the collapsed list without expanding the row first.
 
 ### v1.5.2 highlights (since v1.5.1)
 
@@ -41,10 +45,6 @@ built on Samuel Maddock's
 ### v1.4.2 highlights (since v1.3.3)
 
 - Quest recommendations show guaranteed ranking-point (戦果) rewards as a badge and can sort quests by ranking points from high to low.
-
-### v1.3.3 highlights (since v1.3.2)
-
-- Prevents Windows CI GPU process crashes from blocking extension tests.
 
 ### Project-specific highlights
 
@@ -177,7 +177,7 @@ Map Recommendations suggests account-owned fleets and equipment for normal maps:
 
 ### 🚀 Current
 
-- [x] Recorded battle ranks on each normal-map sortie-log battle node, including bosses
+- [x] Recorded battle ranks on each normal-map sortie-log battle node, including bosses, visible while the row is collapsed
 - [x] World 7 stage-specific fleet selection (including 7-5 M unlock), with separate mandatory routing thresholds and advisory combat targets
 - [x] [Shared account snapshots across Strategy Room windows, with isolated background workers for fleet, expedition, and resource calculations](./docs/shell-runtime-architecture.md)
 - [x] Installer + Application auto-update on startup, game open, and every six hours
